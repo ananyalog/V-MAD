@@ -5,8 +5,8 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
 from sklearn.metrics import classification_report, confusion_matrix
-from model import VMADModel
-from dataset import combined_dataset
+from model import VMADNet
+from src.dataset import combined_dataset
 
 # --- config ---
 BACKBONE = "efficientnet"
@@ -79,7 +79,7 @@ def run_fold(fold_idx, dataset, train_idx, val_idx, device):
     )
     val_loader = DataLoader(Subset(dataset, val_idx), batch_size=BATCH, shuffle=False)
 
-    model     = VMADModel(backbone_name=BACKBONE, n_frames=N_FRAMES).to(device)
+    model = VMADNet().to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=LR)
     criterion = nn.CrossEntropyLoss()
 

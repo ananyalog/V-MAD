@@ -16,7 +16,7 @@ TRANSFORM = transforms.Compose([
                          std=[0.229, 0.224, 0.225]),
 ])
 
-N_FRAMES = 8
+N_FRAMES = 16
 
 
 def get_backbone():

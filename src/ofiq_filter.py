@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 from pathlib import Path
-from parse_attempts import parse_attempt
-from resolve_frames import get_frames
+from src.parse_attempts import parse_attempt
+from src.resolve_frames import get_frames
 
 N_FRAMES = 8
 OFIQ_MIN = 40.0
