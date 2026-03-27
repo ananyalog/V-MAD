@@ -4,8 +4,8 @@ from pathlib import Path
 from torch.utils.data import Dataset, ConcatDataset
 from torchvision import transforms
 
-from parse_attempts import parse_attempt
-from ofiq_filter import sample_frames
+from src.parse_attempts import parse_attempt
+from src.ofiq_filter import sample_frames
 
 
 DOC_TRANSFORM = transforms.Compose([

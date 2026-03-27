@@ -1,5 +1,5 @@
 from pathlib import Path
-from parse_attempts import parse_attempt
+from src.parse_attempts import parse_attempt
 
 
 def get_frames(video_path: str, root: str | Path, subfolder: str = "face_detection") -> list[Path]:
