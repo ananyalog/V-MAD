@@ -1,7 +1,5 @@
-import os
 import pandas as pd
-import argparse
-from pathlib import Path
+
 
 def parse_attempt(attempts_path:str) -> pd.DataFrame:
     """

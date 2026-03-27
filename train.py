@@ -1,0 +1,198 @@
+import csv
+import random
+import numpy as np
+import torch
+import torch.nn as nn
+from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
+from sklearn.metrics import classification_report, confusion_matrix
+from model import VMADModel
+from dataset import combined_dataset
+
+# --- config ---
+BACKBONE = "efficientnet"
+N_FRAMES = 8
+EPOCHS   = 30
+BATCH    = 8
+LR       = 5e-5
+PATIENCE = 5
+SEED     = 42
+K_FOLDS  = 5
+
+
+def set_seed(seed):
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+
+
+def get_subject_folds(dataset, k=K_FOLDS):
+    """Split subjects into k folds. Returns list of (train_idx, val_idx) pairs."""
+    all_subjects = set()
+    splits = []
+    offset = 0
+    for ds in dataset.datasets:
+        subjects = ds.df["doc_subject"].unique().tolist()
+        all_subjects.update(subjects)
+        splits.append((offset, ds.df))
+        offset += len(ds.df)
+
+    all_subjects = sorted(all_subjects)
+    fold_size    = len(all_subjects) // k
+    folds        = [all_subjects[i * fold_size:(i + 1) * fold_size] for i in range(k)]
+    # put leftover subjects into last fold
+    if len(all_subjects) % k != 0:
+        folds[-1].extend(all_subjects[k * fold_size:])
+
+    result = []
+    for fold_idx in range(k):
+        val_subjects   = set(folds[fold_idx])
+        train_subjects = set(all_subjects) - val_subjects
+
+        train_idx, val_idx = [], []
+        for offset, df in splits:
+            for i, row in df.iterrows():
+                global_idx = offset + list(df.index).index(i)
+                if row["doc_subject"] in val_subjects:
+                    val_idx.append(global_idx)
+                else:
+                    train_idx.append(global_idx)
+
+        result.append((train_idx, val_idx, train_subjects, val_subjects))
+
+    return result
+
+
+def get_sampler(dataset, indices):
+    labels = [dataset[i]["label"].item() for i in indices]
+    class_counts = [labels.count(0), labels.count(1)]
+    weights = [1.0 / class_counts[l] for l in labels]
+    return WeightedRandomSampler(weights, num_samples=len(weights))
+
+
+def run_fold(fold_idx, dataset, train_idx, val_idx, device):
+    set_seed(SEED)
+
+    train_loader = DataLoader(
+        Subset(dataset, train_idx),
+        batch_size=BATCH,
+        sampler=get_sampler(dataset, train_idx),
+    )
+    val_loader = DataLoader(Subset(dataset, val_idx), batch_size=BATCH, shuffle=False)
+
+    model     = VMADModel(backbone_name=BACKBONE, n_frames=N_FRAMES).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=LR)
+    criterion = nn.CrossEntropyLoss()
+
+    best_val_loss    = float("inf")
+    patience_counter = 0
+    best_preds, best_labels = [], []
+
+    log_path = f"logs_{BACKBONE}_fold{fold_idx+1}.csv"
+    with open(log_path, "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["epoch", "train_loss", "train_acc", "val_loss", "val_acc"])
+
+    for epoch in range(EPOCHS):
+        model.train()
+        train_loss, correct, total = 0.0, 0, 0
+        for batch in train_loader:
+            doc    = batch["doc"].to(device)
+            frames = batch["frames"].to(device)
+            labels = batch["label"].to(device)
+
+            optimizer.zero_grad()
+            logits = model(doc, frames)
+            loss   = criterion(logits, labels)
+            loss.backward()
+            optimizer.step()
+
+            train_loss += loss.item()
+            correct    += (logits.argmax(1) == labels).sum().item()
+            total      += len(labels)
+
+        model.eval()
+        val_loss, val_correct, val_total = 0.0, 0, 0
+        preds, true_labels = [], []
+        with torch.no_grad():
+            for batch in val_loader:
+                doc    = batch["doc"].to(device)
+                frames = batch["frames"].to(device)
+                labels = batch["label"].to(device)
+                logits = model(doc, frames)
+                val_loss    += criterion(logits, labels).item()
+                val_correct += (logits.argmax(1) == labels).sum().item()
+                val_total   += len(labels)
+                preds.extend(logits.argmax(1).cpu().tolist())
+                true_labels.extend(labels.cpu().tolist())
+
+        avg_val_loss   = val_loss / len(val_loader)
+        avg_train_loss = train_loss / len(train_loader)
+        train_acc      = correct / total
+        val_acc        = val_correct / val_total
+
+        print(
+            f"  Epoch {epoch+1:02d}/{EPOCHS} | "
+            f"train loss {avg_train_loss:.4f}  acc {train_acc:.3f} | "
+            f"val loss {avg_val_loss:.4f}  acc {val_acc:.3f}"
+        )
+
+        with open(log_path, "a", newline="") as f:
+            writer = csv.writer(f)
+            writer.writerow([epoch+1, avg_train_loss, train_acc, avg_val_loss, val_acc])
+
+        if avg_val_loss < best_val_loss:
+            best_val_loss = avg_val_loss
+            patience_counter = 0
+            best_preds, best_labels = preds, true_labels
+            torch.save(model.state_dict(), f"vmad_{BACKBONE}_fold{fold_idx+1}_best.pth")
+        else:
+            patience_counter += 1
+            if patience_counter >= PATIENCE:
+                print(f"  → early stopping at epoch {epoch+1}")
+                break
+
+    return best_val_loss, best_preds, best_labels
+
+
+def train():
+    set_seed(SEED)
+    device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
+    print(f"Using device: {device}\n")
+
+    dataset = combined_dataset(n_frames=N_FRAMES)
+    folds   = get_subject_folds(dataset, k=K_FOLDS)
+
+    all_preds, all_labels = [], []
+    fold_results = []
+
+    for fold_idx, (train_idx, val_idx, train_subjects, val_subjects) in enumerate(folds):
+        print(f"{'='*60}")
+        print(f"Fold {fold_idx+1}/{K_FOLDS}")
+        print(f"  Val subjects  : {sorted(val_subjects)}")
+        print(f"  Train samples : {len(train_idx)}  Val samples : {len(val_idx)}")
+
+        best_loss, preds, labels = run_fold(fold_idx, dataset, train_idx, val_idx, device)
+        fold_results.append(best_loss)
+        all_preds.extend(preds)
+        all_labels.extend(labels)
+
+        print(f"  Best val loss : {best_loss:.4f}")
+
+    print(f"\n{'='*60}")
+    print(f"K-Fold Results ({K_FOLDS} folds)")
+    print(f"Mean val loss : {np.mean(fold_results):.4f} ± {np.std(fold_results):.4f}")
+    print(f"\nAggregated confusion matrix (all folds):")
+    print(confusion_matrix(all_labels, all_preds))
+    print("\nAggregated classification report:")
+    print(classification_report(all_labels, all_preds, target_names=["bona_fide", "morphed"]))
+
+    # save fold summary
+    with open(f"kfold_summary_{BACKBONE}.csv", "w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["fold", "best_val_loss"])
+        for i, loss in enumerate(fold_results):
+            writer.writerow([i+1, loss])
+
+
+if __name__ == "__main__":
+    train()
