@@ -11,19 +11,15 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Find best weights
-        id: weights
-        run: |
-          BEST=$(ls weights/vmad_efficientnet_fold*_best.pth 2>/dev/null | head -1)
-          echo "best_weights=$BEST" >> $GITHUB_OUTPUT
+        with:
+          lfs: true
 
       - name: Build submission zip
         run: |
           mkdir -p submission_build
           cp model.py submission_build/
           cp utils.py submission_build/
-          cp ${{ steps.weights.outputs.best_weights }} submission_build/vmad_efficientnet_fold1_best.pth
+          cp weights/vmad_efficientnet_fold1_best.pth submission_build/
           cd submission_build
           zip -r ../submission.zip .
           cd ..
