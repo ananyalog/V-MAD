@@ -1,14 +1,38 @@
 name: Save Submission Scores
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/pull_request_template.md'
+  workflow_dispatch:
+    inputs:
+      submission_zip:
+        description: "Submission zip name"
+        required: true
+      waed:
+        description: "WAED score"
+        required: true
+      vamonot_s_eer:
+        description: "VAMONOT_S EER"
+        required: true
+      vamonot_r_eer:
+        description: "VAMONOT_R EER"
+        required: true
+      vamonot_s_bscer:
+        description: "VAMONOT_S BSCER@0.1"
+        required: true
+      vamonot_r_bscer:
+        description: "VAMONOT_R BSCER@0.1"
+        required: true
+      backbone:
+        description: "Backbone used"
+        required: true
+      n_frames:
+        description: "N frames"
+        required: true
+      notes:
+        description: "Notes"
+        required: false
 
 jobs:
-  build:
+  save_scores:
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -16,42 +40,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Parse scores and append to results.csv
+      - name: Append scores to results.csv
         run: |
           python3 << 'EOF'
           import csv
-          import re
           from datetime import datetime
           from pathlib import Path
 
-          template = Path(".github/pull_request_template.md").read_text()
-
-          def extract(key):
-              match = re.search(rf"^{re.escape(key)}:\s*(.+)$", template, re.MULTILINE)
-              return match.group(1).strip() if match and match.group(1).strip() else ""
-
           row = {
-              "date":                  datetime.now().strftime("%Y-%m-%d %H:%M"),
-              "submission_zip":        extract("submission_zip"),
-              "backbone":              extract("backbone"),
-              "n_frames":              extract("n_frames"),
-              "waed":                  extract("waed"),
-              "vamonot_s_eer":         extract("vamonot_s_eer"),
-              "vamonot_r_eer":         extract("vamonot_r_eer"),
-              "vamonot_s_bscer@0.1":   extract("vamonot_s_bscer@0.1"),
-              "vamonot_r_bscer@0.1":   extract("vamonot_r_bscer@0.1"),
-              "notes":                 extract("notes"),
+              "date":                datetime.now().strftime("%Y-%m-%d %H:%M"),
+              "submission_zip":      "${{ inputs.submission_zip }}",
+              "backbone":            "${{ inputs.backbone }}",
+              "n_frames":            "${{ inputs.n_frames }}",
+              "waed":                "${{ inputs.waed }}",
+              "vamonot_s_eer":       "${{ inputs.vamonot_s_eer }}",
+              "vamonot_r_eer":       "${{ inputs.vamonot_r_eer }}",
+              "vamonot_s_bscer@0.1": "${{ inputs.vamonot_s_bscer }}",
+              "vamonot_r_bscer@0.1": "${{ inputs.vamonot_r_bscer }}",
+              "notes":               "${{ inputs.notes }}",
           }
-
-          # skip if no scores filled in
-          if not row["waed"]:
-              print("No scores found, skipping.")
-              exit(0)
 
           path = Path("results/results.csv")
           path.parent.mkdir(exist_ok=True)
@@ -71,5 +78,5 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
           git add results/results.csv
-          git commit -m "auto-save submission scores [skip ci]" || echo "nothing to commit"
+          git commit -m "add scores for ${{ inputs.submission_zip }} [skip ci]" || echo "nothing to commit"
           git push

@@ -8,17 +8,11 @@
 - [ ] Refactor
 - [ ] Submission
 
-## Codabench scores
-<!-- Fill these in after submitting to Codabench. Keep the exact format. -->
-submission_zip: 
-waed: 
-vamonot_s_eer: 
-vamonot_r_eer: 
-vamonot_s_bscer@0.1: 
-vamonot_r_bscer@0.1: 
-backbone: 
-n_frames: 
-notes: 
+## Checklist
+- [ ] Code runs without errors
+- [ ] Training logs saved to `logs/`
+- [ ] Model weights saved to `weights/`
+- [ ] If submission: run workflow_dispatch to save Codabench scores
 
-## Local k-fold results
-<!-- Auto-filled from local_results.csv, no need to edit -->
+## Notes
+<!-- Anything else worth mentioning -->
