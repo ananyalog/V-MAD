@@ -14,27 +14,32 @@ jobs:
         with:
           lfs: true
 
+      - name: Set timestamp
+        id: ts
+        run: echo "timestamp=$(date +'%Y%m%d_%H%M%S')" >> $GITHUB_OUTPUT
+
       - name: Build submission zip
         run: |
-          mkdir -p submission_build
+          mkdir -p submission_build submissions
           cp model.py submission_build/
           cp utils.py submission_build/
           cp weights/vmad_efficientnet_fold1_best.pth submission_build/
           cd submission_build
-          zip -r ../submission.zip .
+          zip -r ../submissions/submission_${{ steps.ts.outputs.timestamp }}.zip .
           cd ..
+          rm -rf submission_build
 
       - name: Upload submission artifact
         uses: actions/upload-artifact@v4
         with:
-          name: submission
-          path: submission.zip
+          name: submission_${{ steps.ts.outputs.timestamp }}
+          path: submissions/submission_${{ steps.ts.outputs.timestamp }}.zip
           retention-days: 30
 
       - name: Commit submission zip
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
-          git add submission.zip
-          git commit -m "auto-build submission.zip [skip ci]" || echo "nothing to commit"
+          git add submissions/
+          git commit -m "auto-build submission_${{ steps.ts.outputs.timestamp }}.zip [skip ci]" || echo "nothing to commit"
           git push
