@@ -16,11 +16,11 @@ TRANSFORM = transforms.Compose([
                          std=[0.229, 0.224, 0.225]),
 ])
 
-N_FRAMES = 16
+N_FRAMES = 8
 
 
 def get_backbone():
-    m = models.efficientnet_b0(weights=None)
+    m = models.efficientnet_b4(weights=models.EfficientNet_B4_Weights.DEFAULT)
     for param in m.parameters():
         param.requires_grad = False
     for param in m.features[-2:].parameters():
@@ -61,7 +61,7 @@ class Model:
     def __init__(self) -> None:
         self.device  = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.net     = VMADNet().to(self.device)
-        weights_path = Path(__file__).parent / "vmad_efficientnet_fold1_best.pth"
+        weights_path = Path(__file__).parent / "vmad_efficientnet_b4_fold1_best.pth"
         self.net.load_state_dict(torch.load(weights_path, map_location=self.device))
         self.net.eval()
 

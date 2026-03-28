@@ -1,0 +1,3 @@
+[submodule "starter-kit/vmad-challenge-starting-kit"]
+	path = starter-kit/vmad-challenge-starting-kit
+	url = https://github.com/MI-BioLab/vmad-challenge-starting-kit.git
