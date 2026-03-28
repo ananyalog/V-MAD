@@ -7,6 +7,8 @@ from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
 from sklearn.metrics import classification_report, confusion_matrix
 from model import VMADNet
 from src.dataset import combined_dataset
+import csv
+from datetime import datetime
 
 # --- config ---
 BACKBONE = "efficientnet"
@@ -151,9 +153,51 @@ def run_fold(fold_idx, dataset, train_idx, val_idx, device):
                 print(f"  → early stopping at epoch {epoch+1}")
                 break
 
-    return best_val_loss, best_preds, best_labels
+    return {"best_loss": best_val_loss, "preds": best_preds, "labels": best_labels}
 
 
+
+def save_local_results(fold_results, all_labels, all_preds):
+    from sklearn.metrics import confusion_matrix, classification_report
+    import json
+
+    cm = confusion_matrix(all_labels, all_preds)
+    report = classification_report(all_labels, all_preds, 
+                                   target_names=["bona_fide", "morphed"], 
+                                   output_dict=True)
+
+    row = {
+        "date":             datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "backbone":         BACKBONE,
+        "n_frames":         N_FRAMES,
+        "ofiq_min":         OFIQ_MIN,
+        "lr":               LR,
+        "epochs_run":       sum(len(f) for f in fold_results),
+        "mean_val_loss":    round(float(np.mean([f["best_loss"] for f in fold_results])), 4),
+        "std_val_loss":     round(float(np.std([f["best_loss"] for f in fold_results])), 4),
+        "accuracy":         round(report["accuracy"], 4),
+        "bona_fide_precision": round(report["bona_fide"]["precision"], 4),
+        "bona_fide_recall":    round(report["bona_fide"]["recall"], 4),
+        "bona_fide_f1":        round(report["bona_fide"]["f1-score"], 4),
+        "morphed_precision":   round(report["morphed"]["precision"], 4),
+        "morphed_recall":      round(report["morphed"]["recall"], 4),
+        "morphed_f1":          round(report["morphed"]["f1-score"], 4),
+        "cm_tn":            int(cm[0][0]),
+        "cm_fp":            int(cm[0][1]),
+        "cm_fn":            int(cm[1][0]),
+        "cm_tp":            int(cm[1][1]),
+        "notes":            "",
+    }
+
+    path = "results/local_results.csv"
+    file_exists = Path(path).exists()
+    with open(path, "a", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=row.keys())
+        if not file_exists:
+            writer.writeheader()
+        writer.writerow(row)
+
+    print(f"\nSaved to {path}")
 def train():
     set_seed(SEED)
     device = torch.device("mps" if torch.backends.mps.is_available() else "cpu")
@@ -171,28 +215,22 @@ def train():
         print(f"  Val subjects  : {sorted(val_subjects)}")
         print(f"  Train samples : {len(train_idx)}  Val samples : {len(val_idx)}")
 
-        best_loss, preds, labels = run_fold(fold_idx, dataset, train_idx, val_idx, device)
-        fold_results.append(best_loss)
-        all_preds.extend(preds)
-        all_labels.extend(labels)
+        result = run_fold(fold_idx, dataset, train_idx, val_idx, device)
+        fold_results.append(result)
+        all_preds.extend(result["preds"])
+        all_labels.extend(result["labels"])
 
-        print(f"  Best val loss : {best_loss:.4f}")
+        print(f"  Best val loss : {result['best_loss']:.4f}")
 
     print(f"\n{'='*60}")
     print(f"K-Fold Results ({K_FOLDS} folds)")
-    print(f"Mean val loss : {np.mean(fold_results):.4f} ± {np.std(fold_results):.4f}")
+    print(f"Mean val loss : {np.mean([f['best_loss'] for f in fold_results]):.4f} ± {np.std([f['best_loss'] for f in fold_results]):.4f}")
     print(f"\nAggregated confusion matrix (all folds):")
     print(confusion_matrix(all_labels, all_preds))
     print("\nAggregated classification report:")
     print(classification_report(all_labels, all_preds, target_names=["bona_fide", "morphed"]))
 
-    # save fold summary
-    with open(f"kfold_summary_{BACKBONE}.csv", "w", newline="") as f:
-        writer = csv.writer(f)
-        writer.writerow(["fold", "best_val_loss"])
-        for i, loss in enumerate(fold_results):
-            writer.writerow([i+1, loss])
-
+    save_local_results(fold_results, all_labels, all_preds)
 
 if __name__ == "__main__":
     train()
