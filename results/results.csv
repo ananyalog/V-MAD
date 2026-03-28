@@ -1,0 +1,2 @@
+date,submission_zip,backbone,n_frames,waed,vamonot_s_eer,vamonot_r_eer,vamonot_s_bscer@0.1,vamonot_r_bscer@0.1,notes
+2026-03-28 18:53,submission_20260328_181611.zip,efficientnet_b0,8,0.23058966765728892,0.07587650444793302,0.15555823087688672,0.0641025641025641,0.1774891774891775,same score as before
