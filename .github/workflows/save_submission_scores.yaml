@@ -1,0 +1,73 @@
+name: Save Submission Scores
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/pull_request_template.md'
+
+jobs:
+  parse_scores:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Parse scores and append to results.csv
+        run: |
+          python3 << 'EOF'
+          import csv
+          import re
+          from datetime import datetime
+          from pathlib import Path
+
+          template = Path(".github/pull_request_template.md").read_text()
+
+          def extract(key):
+              match = re.search(rf"^{re.escape(key)}:\s*(.+)$", template, re.MULTILINE)
+              return match.group(1).strip() if match and match.group(1).strip() else ""
+
+          row = {
+              "date":                  datetime.now().strftime("%Y-%m-%d %H:%M"),
+              "submission_zip":        extract("submission_zip"),
+              "backbone":              extract("backbone"),
+              "n_frames":              extract("n_frames"),
+              "waed":                  extract("waed"),
+              "vamonot_s_eer":         extract("vamonot_s_eer"),
+              "vamonot_r_eer":         extract("vamonot_r_eer"),
+              "vamonot_s_bscer@0.1":   extract("vamonot_s_bscer@0.1"),
+              "vamonot_r_bscer@0.1":   extract("vamonot_r_bscer@0.1"),
+              "notes":                 extract("notes"),
+          }
+
+          # skip if no scores filled in
+          if not row["waed"]:
+              print("No scores found, skipping.")
+              exit(0)
+
+          path = Path("results/results.csv")
+          path.parent.mkdir(exist_ok=True)
+          file_exists = path.exists()
+
+          with open(path, "a", newline="") as f:
+              writer = csv.DictWriter(f, fieldnames=row.keys())
+              if not file_exists:
+                  writer.writeheader()
+              writer.writerow(row)
+
+          print(f"Saved scores for {row['submission_zip']}")
+          EOF
+
+      - name: Commit results
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add results/results.csv
+          git commit -m "auto-save submission scores [skip ci]" || echo "nothing to commit"
+          git push
