@@ -26,6 +26,7 @@ jobs:
           cp model.py submission_build/
           cp utils.py submission_build/
           cp weights/vmad_efficientnet_fold1_best.pth submission_build/
+          cp weights/efficientnet_b0_pretrained.pth submission_build/
           cd submission_build
           zip -r ../submissions/submission_${{ steps.ts.outputs.timestamp }}.zip .
           cd ..

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import numpy as np
@@ -19,8 +20,11 @@ TRANSFORM = transforms.Compose([
 N_FRAMES = 8
 
 
+
 def get_backbone():
-    m = models.efficientnet_b4(weights=models.EfficientNet_B4_Weights.DEFAULT)
+    m = models.efficientnet_b0(weights=None)
+    pretrained_path = Path(__file__).parent / "efficientnet_b0_pretrained.pth"
+    m.load_state_dict(torch.load(pretrained_path, map_location="cpu"))
     for param in m.parameters():
         param.requires_grad = False
     for param in m.features[-2:].parameters():
@@ -59,9 +63,10 @@ class VMADNet(nn.Module):
 
 class Model:
     def __init__(self) -> None:
+        os.environ["TORCH_HOME"] = "/tmp"
         self.device  = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.net     = VMADNet().to(self.device)
-        weights_path = Path(__file__).parent / "vmad_efficientnet_b4_fold1_best.pth"
+        weights_path = Path(__file__).parent / "vmad_efficientnet_fold1_best.pth"
         self.net.load_state_dict(torch.load(weights_path, map_location=self.device))
         self.net.eval()
 
