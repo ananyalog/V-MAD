@@ -8,8 +8,10 @@ on:
       - '.github/pull_request_template.md'
 
 jobs:
-  parse_scores:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
