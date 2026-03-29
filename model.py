@@ -23,7 +23,7 @@ N_FRAMES = 8
 
 def get_backbone():
     m = models.efficientnet_b0(weights=None)
-    pretrained_path = Path(__file__).parent / "weights" / "efficientnet_b0_pretrained.pth"    
+    pretrained_path = Path(__file__).parent /"efficientnet_b0_pretrained.pth"    
     m.load_state_dict(torch.load(pretrained_path, map_location="cpu"))
     for param in m.parameters():
         param.requires_grad = False
