@@ -9,16 +9,20 @@ from model import VMADNet
 from src.dataset import combined_dataset
 import csv
 from datetime import datetime
+from src.ofiq_filter import sample_frames, OFIQ_MIN
+
+from pathlib import Path
+
 
 # --- config ---
 BACKBONE = "efficientnet"
 N_FRAMES = 8
-EPOCHS   = 30
+EPOCHS   = 20
 BATCH    = 8
 LR       = 5e-5
 PATIENCE = 5
 SEED     = 42
-K_FOLDS  = 5
+K_FOLDS  = 3
 
 
 def set_seed(seed):

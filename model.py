@@ -23,11 +23,12 @@ N_FRAMES = 8
 
 def get_backbone():
     m = models.efficientnet_b0(weights=None)
-    pretrained_path = Path(__file__).parent / "efficientnet_b0_pretrained.pth"
+    pretrained_path = Path(__file__).parent / "weights" / "efficientnet_b0_pretrained.pth"    
     m.load_state_dict(torch.load(pretrained_path, map_location="cpu"))
     for param in m.parameters():
         param.requires_grad = False
-    for param in m.features[-2:].parameters():
+    # unfreeze last 4 blocks instead of 2
+    for param in m.features[-4:].parameters():
         param.requires_grad = True
     feat_dim = m.classifier[1].in_features
     m.classifier = nn.Identity()
@@ -66,7 +67,7 @@ class Model:
         os.environ["TORCH_HOME"] = "/tmp"
         self.device  = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.net     = VMADNet().to(self.device)
-        weights_path = Path(__file__).parent / "vmad_efficientnet_fold1_best.pth"
+        weights_path = Path(__file__).parent / "vmad_efficientnet_fold2_best.pth"
         self.net.load_state_dict(torch.load(weights_path, map_location=self.device))
         self.net.eval()
 
