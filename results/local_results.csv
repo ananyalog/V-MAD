@@ -1,0 +1,2 @@
+date,backbone,n_frames,ofiq_min,lr,epochs_run,mean_val_loss,std_val_loss,accuracy,bona_fide_precision,bona_fide_recall,bona_fide_f1,morphed_precision,morphed_recall,morphed_f1,cm_tn,cm_fp,cm_fn,cm_tp,notes
+2026-03-29 17:05,efficientnet,8,40.0,5e-05,9,0.3502,0.0521,0.8586,0.625,0.8411,0.7171,0.9525,0.8633,0.9057,90,17,54,341,
