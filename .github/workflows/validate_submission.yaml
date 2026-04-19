@@ -1,0 +1,123 @@
+name: Validate Submission
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Build submission zip
+        run: |
+          mkdir -p submission_build
+          cp model.py submission_build/
+          cp utils.py submission_build/
+          cp weights/vmad_efficientnet_fold2_best.pth submission_build/
+          cp weights/efficientnet_b0_pretrained.pth submission_build/
+          cd submission_build && zip -r ../submission_test.zip . && cd ..
+          rm -rf submission_build
+
+      - name: Validate submission zip
+        run: |
+          python3 << 'EOF'
+          import zipfile
+          import ast
+          import sys
+
+          errors = []
+          warnings = []
+          zip_path = "submission_test.zip"
+
+          with zipfile.ZipFile(zip_path) as zf:
+              names = zf.namelist()
+
+              # 1. model.py must exist
+              if "model.py" not in names:
+                  errors.append("model.py not found in zip")
+                  print("\n".join(f"ERROR: {e}" for e in errors))
+                  sys.exit(1)
+
+              source = zf.read("model.py").decode()
+
+          # 2. Parse the AST
+          try:
+              tree = ast.parse(source)
+          except SyntaxError as e:
+              errors.append(f"model.py has a syntax error: {e}")
+              print("\n".join(f"ERROR: {e}" for e in errors))
+              sys.exit(1)
+
+          # 3. Model class must exist
+          classes = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)}
+          if "Model" not in classes:
+              errors.append("No class named 'Model' found in model.py")
+          else:
+              model_class = classes["Model"]
+              methods = {n.name: n for n in ast.walk(model_class) if isinstance(n, ast.FunctionDef)}
+
+              # 4. __init__ must exist and take no args beyond self
+              if "__init__" not in methods:
+                  errors.append("Model.__init__ is missing")
+              else:
+                  init_args = methods["__init__"].args
+                  non_self = [a.arg for a in init_args.args if a.arg != "self"]
+                  if non_self or init_args.vararg or init_args.kwarg:
+                      errors.append(f"Model.__init__ must take no arguments (found: {non_self})")
+
+              # 5. predict must exist with correct signature
+              if "predict" not in methods:
+                  errors.append("Model.predict is missing")
+              else:
+                  predict_args = [a.arg for a in methods["predict"].args.args if a.arg != "self"]
+                  if predict_args != ["document_image_path", "video_root"]:
+                      errors.append(
+                          f"Model.predict signature should be (document_image_path, video_root), "
+                          f"got: ({', '.join(predict_args)})"
+                      )
+
+          # 6. Local imports in model.py must be present in the zip
+          with zipfile.ZipFile(zip_path) as zf:
+              names = zf.namelist()
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.ImportFrom) and node.level == 0:
+                      module = node.module
+                      if module and not module.startswith(("torch", "torchvision", "numpy", "PIL",
+                                                            "pathlib", "os", "sys", "collections",
+                                                            "sklearn", "scipy", "pandas", "timm",
+                                                            "transformers", "cv2", "albumentations")):
+                          candidates = [f"{module}.py", f"{module}/__init__.py"]
+                          if not any(c in names for c in candidates):
+                              warnings.append(f"Local import '{module}' not found in zip — make sure it's bundled or a pre-installed library")
+
+              # 7. Files referenced via Path(__file__).parent / "..." must exist in the zip
+              import re
+              # catches: Path(__file__).parent / "some_file.ext"  (with or without spaces)
+              path_refs = re.findall(r'Path\s*\(\s*__file__\s*\)\s*\.parent\s*/\s*["\']([^"\']+)["\']', source)
+              for ref in path_refs:
+                  basename = ref.split("/")[-1]
+                  if basename not in names:
+                      errors.append(f"'{basename}' is referenced in model.py via Path(__file__).parent but is not in the zip")
+
+          # Report
+          for w in warnings:
+              print(f"WARNING: {w}")
+          for e in errors:
+              print(f"ERROR: {e}")
+
+          if errors:
+              sys.exit(1)
+          else:
+              print(f"\nValidation passed. Files in zip: {names}")
+          EOF
