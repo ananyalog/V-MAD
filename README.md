@@ -21,6 +21,7 @@ Cross-modal attention between document image and video frames using a pretrained
 |------------|----------|----------|------|-------|-------|-------------|-------------|
 | submission_v3 | efficientnet_b0 | 8 | 0.231 | 7.6% | 15.6% | 6.4% | 17.7% |
 | submission_20260328_181611 | efficientnet_b0 | 8 | 0.231 | 7.6% | 15.6% | 6.4% | 17.7% |
+| submission_20260329_175523 | efficientnet_b0 | 8 | 0.0985 | 12.7% | 0.45% | 16.67% | 0.0% |
 
 ## Repository Structure
 ```
