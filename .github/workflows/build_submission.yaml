@@ -22,14 +22,17 @@ jobs:
 
       - name: Build submission zip
         run: |
-          mkdir -p submission_build submissions
+          SUBMISSION_NAME=submission_${{ steps.ts.outputs.timestamp }}
+          mkdir -p submission_build submissions/${SUBMISSION_NAME}
           cp model.py submission_build/
           cp utils.py submission_build/
           cp weights/vmad_efficientnet_fold2_best.pth submission_build/
           cp weights/efficientnet_b0_pretrained.pth submission_build/
           cd submission_build
-          zip -r ../submissions/submission_${{ steps.ts.outputs.timestamp }}.zip .
+          zip -r ../submissions/${SUBMISSION_NAME}.zip .
           cd ..
+          cp model.py submissions/${SUBMISSION_NAME}/model.py
+          cp utils.py submissions/${SUBMISSION_NAME}/utils.py
           rm -rf submission_build
 
       - name: Upload submission artifact
