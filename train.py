@@ -3,6 +3,7 @@ import random
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from torch.utils.data import DataLoader, Subset, WeightedRandomSampler
 from sklearn.metrics import classification_report, confusion_matrix
 from model import VMADNet
@@ -14,15 +15,30 @@ from src.ofiq_filter import sample_frames, OFIQ_MIN
 from pathlib import Path
 
 
+class FocalLoss(nn.Module):
+    def __init__(self, gamma=1.0, alpha=0.75):
+        super().__init__()
+        self.gamma = gamma
+        # alpha upweights the minority class (bona fide = 0, ~21% of data)
+        self.alpha = alpha
+
+    def forward(self, logits, targets):
+        ce = F.cross_entropy(logits, targets, reduction="none")
+        pt = torch.exp(-ce)
+        # alpha for bona fide (0), 1-alpha for morphed (1)
+        alpha_t = torch.where(targets == 0, self.alpha, 1 - self.alpha)
+        return (alpha_t * (1 - pt) ** self.gamma * ce).mean()
+
+
 # --- config ---
 BACKBONE = "efficientnet"
 N_FRAMES = 8
 EPOCHS   = 20
 BATCH    = 8
 LR       = 5e-5
-PATIENCE = 5
+PATIENCE = 15
 SEED     = 42
-K_FOLDS  = 3
+K_FOLDS  = 5
 
 
 def set_seed(seed):
@@ -81,13 +97,13 @@ def run_fold(fold_idx, dataset, train_idx, val_idx, device):
     train_loader = DataLoader(
         Subset(dataset, train_idx),
         batch_size=BATCH,
-        sampler=get_sampler(dataset, train_idx),
+        shuffle=True,
     )
     val_loader = DataLoader(Subset(dataset, val_idx), batch_size=BATCH, shuffle=False)
 
     model = VMADNet().to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=LR)
-    criterion = nn.CrossEntropyLoss()
+    criterion = FocalLoss(gamma=1.0, alpha=0.75)
 
     best_val_loss    = float("inf")
     patience_counter = 0
