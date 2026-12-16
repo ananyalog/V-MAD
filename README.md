@@ -2,6 +2,12 @@
 
 Submission for the V-MAD Competition 2026 @ IJCB, organised by Mi-Biolab.
 
+## Competition Status
+
+**Ranked #1 - username thisisnunhere on CodaBench**. <br>
+Conference paper published at at IJCB 2026 <br>
+[Every Frame You Take: The Video-based Morphing Attack Detection Challenge](https://zenodo.org/records/24191717) <br>
+
 ## Task
 Given a probe document image and a short video sequence acquired in an operational setting, determine whether the document is bona fide or morphed.
 
